@@ -117,6 +117,28 @@ for (const [k, v] of Object.entries(EXTENDED_DICT)) {
   memoryCache.set(k.toLowerCase().trim(), v);
 }
 
+/** Synchronous cache-only lookup for offline tutor surfaces. Unlike lookupWord,
+ * this never fetches or synthesizes a fallback meaning; a miss stays honest. */
+export function lookupSyncEntry(raw: string): WordEntry | null {
+  const token = cleanWordToken(raw);
+  if (!token) return null;
+  if (memoryCache.has(token)) return memoryCache.get(token)!;
+
+  const candidates: string[] = [token];
+  if (token.endsWith('s') && token.length > 3) candidates.push(token.slice(0, -1));
+  if (token.endsWith('es') && token.length > 4) candidates.push(token.slice(0, -2));
+  if (token.endsWith('ed') && token.length > 4) candidates.push(token.slice(0, -2), token.slice(0, -1));
+  if (token.endsWith('ing') && token.length > 5) candidates.push(token.slice(0, -3), token.slice(0, -3) + 'e');
+
+  for (const candidate of candidates) {
+    if (memoryCache.has(candidate)) {
+      const base = memoryCache.get(candidate)!;
+      return { ...base, word: token, baseWord: base.word };
+    }
+  }
+  return null;
+}
+
 /**
  * Normalizes a token: strips punctuation, spaces, converts to lowercase.
  */

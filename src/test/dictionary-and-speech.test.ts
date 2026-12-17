@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lookupWord, isEnglishWord } from '@/lib/dictionary';
+import { lookupWord, lookupSyncEntry, isEnglishWord } from '@/lib/dictionary';
 import { evaluateSpokenText } from '@/lib/speech-evaluator';
 
 describe('Dictionary & Word Lookup System', () => {
@@ -24,6 +24,16 @@ describe('Dictionary & Word Lookup System', () => {
 
   it('handles plural and inflected forms via lemmatization', async () => {
     const cups = await lookupWord('cups');
+    expect(cups).not.toBeNull();
+    expect(cups?.baseWord?.toLowerCase()).toBe('cup');
+  });
+
+  it('provides synchronous cached entries for offline tutor surfaces', () => {
+    const latte = lookupSyncEntry('latte');
+    expect(latte).not.toBeNull();
+    expect(latte?.meaning).toContain('拿铁');
+
+    const cups = lookupSyncEntry('cups');
     expect(cups).not.toBeNull();
     expect(cups?.baseWord?.toLowerCase()).toBe('cup');
   });
