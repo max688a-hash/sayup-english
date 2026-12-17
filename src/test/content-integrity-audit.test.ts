@@ -117,6 +117,7 @@ describe('Content Integrity & Physical Anti-Dummy Verification Gate', () => {
         (p.transcript && p.transcript.length > 20) ||
         (p.paragraphs && p.paragraphs.length > 0) ||
         (p.sentences && p.sentences.length > 0) ||
+        (p.turns && p.turns.length > 0) ||
         (p.items && p.items.length > 0)
       );
       expect(hasContent).toBe(true);

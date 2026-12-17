@@ -2,7 +2,7 @@ import uiGarden from '@/assets/ui-garden.jpg';
 import uiMistakes from '@/assets/ui-mistakes.jpg';
 import { rememberInviteFromUrl } from '@/lib/invite-link';
 import { tr, trn } from '@/lib/tr';
-import { speakCloud, stopCloudSpeech, playExclusiveAudio } from '@/lib/cloud-speech';
+import { speakCloudMany, stopCloudSpeech, playExclusiveAudio } from '@/lib/cloud-speech';
 import { setContentLang } from '@/lib/tr';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type UIEvent, type TouchEvent } from 'react';
 import { ClickableSentence } from '@/components/clickable-sentence';
@@ -52,6 +52,7 @@ const ShadowDrill = lazy(() => import('@/components/speaking-drills').then(modul
 const ImmersionDrill = lazy(() => import('@/components/speaking-drills').then(module => ({ default: module.ImmersionDrill })));
 const SpeakingGym = lazy(() => import('@/components/speaking-gym').then(module => ({ default: module.SpeakingGym })));
 const FreeChat = lazy(() => import('@/components/free-chat').then(module => ({ default: module.FreeChat })));
+const B2CoreHub = lazy(() => import('@/components/b2-core-hub').then(module => ({ default: module.B2CoreHub })));
 const DailyExchange = lazy(() => import('@/components/daily-exchange').then(module => ({ default: module.DailyExchange })));
 const TodayPlan = lazy(() => import('@/components/today-plan').then(module => ({ default: module.TodayPlan })));
 const SubscribeDialog = lazy(() => import('@/components/membership').then(module => ({ default: module.SubscribeDialog })));
@@ -65,6 +66,7 @@ const sceneIcons = { coffee: Coffee, plane: Plane, briefcase: Briefcase, shoppin
 type SpeakSpeed = 'slow' | 'normal' | 'current';
 
 const CORE_ENTRIES: Record<string, { title: string; sub: string; icon: ReactNode }> = {
+  'b2-core': { title: 'B2 日常交流核心', sub: '3 个真实交流任务 · 航班/银行/急诊 · B2 待测', icon: <Target size={22} /> },
   placement: { title: '入门水平测试', sub: '10 道题 · 约 3 分钟 · 推荐适合你的起点', icon: <ClipboardCheck size={22} /> },
   course: { title: '12 周主线课程', sub: '日常与职场英语 · A2 起步约 3 个月', icon: <GraduationCap size={22} /> },
   results: { title: '学习成果', sub: '真实跟读波形 · AI 评分趋势 · 打卡天数', icon: <AudioLines size={22} /> },
@@ -89,7 +91,7 @@ const CORE_ENTRIES: Record<string, { title: string; sub: string; icon: ReactNode
 const LEARN_GROUPS: { title: string; short: string; icon: ReactNode; items: string[] }[] = [
   { title: '起步与计划', short: '起步', icon: <ClipboardCheck size={20} />, items: ['placement', 'course', 'checkin', 'results', 'mistakes', 'adv-mock'] },
   { title: '听力', short: '听力', icon: <Headphones size={20} />, items: ['listen', 'daily', 'scenes', 'adv-listening'] },
-  { title: '口语', short: '口语', icon: <AudioLines size={20} />, items: ['gym', 'pron', 'free', 'chat', 'bots', 'adv-speaking', 'records'] },
+  { title: '口语', short: '口语', icon: <AudioLines size={20} />, items: ['b2-core', 'gym', 'pron', 'free', 'chat', 'bots', 'adv-speaking', 'records'] },
   { title: '阅读与写作', short: '阅读', icon: <BookOpen size={20} />, items: ['stories', 'reading', 'cloze', 'adv-reading', 'adv-writing'] },
   { title: '词汇与句型', short: '词汇', icon: <BookOpen size={20} />, items: ['vocab', 'words', 'chunks', 'phrases', 'patterns', 'adv-vocab'] },
 ];
@@ -131,7 +133,7 @@ export function SpeakingApp({ initialLang, initialTab }: { initialLang?: Lang; i
   const [flipped, setFlipped] = useState(false);
   const [known, setKnown] = useState<string[]>(() => loadKnownWords(false));
   const [practice, setPractice] = useState<string | null>(null);
-  const [advanced, setAdvanced] = useState<null | `adv-${AdvModule}` | 'listen' | 'stories' | 'placement' | 'course' | 'checkin' | 'results' | 'pron' | 'mistakes' | 'chunks' | 'chat' | 'stress' | 'shadow' | 'immerse' | 'gym' | 'daily' | 'vocab' | LibKind>(null);
+  const [advanced, setAdvanced] = useState<null | `adv-${AdvModule}` | 'listen' | 'stories' | 'placement' | 'course' | 'checkin' | 'results' | 'pron' | 'mistakes' | 'chunks' | 'chat' | 'b2-core' | 'stress' | 'shadow' | 'immerse' | 'gym' | 'daily' | 'vocab' | LibKind>(null);
   const [dailyId, setDailyId] = useState<string | undefined>(undefined);
   const [storyLevel, setStoryLevel] = useState<string | undefined>(undefined);
   const [lang, setLang] = useState<Lang>(initialLang ?? 'zh');
@@ -228,20 +230,24 @@ export function SpeakingApp({ initialLang, initialTab }: { initialLang?: Lang; i
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); window.speechSynthesis?.cancel(); stopCloudSpeech(); }, []);
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t); }, [notice]);
 
-  function speak(text: string, speed: SpeakSpeed = 'current') {
+  function speak(text: string | string[], speed: SpeakSpeed = 'current'): Promise<boolean> {
     const slow = (speed === 'current' ? rateMode : speed) === 'slow';
+    const lines = (Array.isArray(text) ? text : [text]).filter(line => line.trim());
+    if (!lines.length) return Promise.resolve(false);
+    const spokenText = lines.join(' ');
     window.speechSynthesis?.cancel();
-    void speakCloud(text, slow, {
-      onstart: () => setSpeaking(text),
+    return speakCloudMany(lines, slow, {
+      onstart: () => setSpeaking(spokenText),
       onend: () => setSpeaking(''),
       onerror: () => setSpeaking(''),
     }, advanced === 'course' ? coreVoice : 'ava').then(ok => {
-      if (ok) return;
-      // Never fall back to the device's robotic speechSynthesis voice: every shipped sentence has
-      // a neural recording in /audio, so reaching this point means the audio asset is missing.
+      if (ok) return true;
+      // Do not silently substitute a device speechSynthesis voice: missing neural/cloud audio
+      // must stay visible instead of masquerading as an accepted humanlike recording.
       setSpeaking('');
       setNotice(tr("这句暂时没有示范发音，请检查网络后重试。"));
-      if (import.meta.env.DEV) console.warn('[speak] no neural audio for:', text);
+      if (import.meta.env.DEV) console.warn('[speak] no neural audio for:', lines);
+      return false;
     });
   }
   function resetDetail() { setAdvanced(null);
@@ -399,7 +405,7 @@ export function SpeakingApp({ initialLang, initialTab }: { initialLang?: Lang; i
               <div className="section-heading mt-6"><h2>{tr("接着上次的小进步")}</h2><span className="text-teal">KEEP GOING</span></div><Button variant="ghost" className="continue-lesson" onClick={() => { setTab('学习'); setLearning(0); }}><span className="continue-icon"><Headphones size={21} /></span><div className="min-w-0 text-left"><h3>{kids ? tr("和小猫说声 Hello") : tr("礼貌表达你的需要")}</h3><p>{tr("第 1 课 ·")} {completed ? tr("已完成，可以复习") : tr("学会说 I’d like…")}</p></div><ChevronRight className="ml-auto" /></Button><p className="bottom-note"><Leaf size={12} /> {tr("不用完美，开口就是进步。")}</p>
             </>}
             {tab === '角色' && <><section className="role-banner"><div className="role-avatar"><Coffee size={31} /></div><div><span className="eyebrow">YOUR TURN TO SHINE</span><h2>{tr("今天，你想成为谁？")}</h2><p>{tr("双人对话 · 回合提示 · 跟读练习")}</p></div></section><div className="section-heading"><h2>{tr("挑选你的情景")}</h2><span>{tr("多轮实战 · 真实对话")}</span></div><div className="role-list">{(kids ? childrenScenes : allScenes).map((s, i) => { const Icon = sceneIcons[s.icon]; return <Button variant="ghost" className="role-card" key={s.id} onClick={() => openScene(s, true)}><span className={`topic-icon tone-${i}`}><Icon size={25} /></span><div className="min-w-0 text-left"><h3>{trn(s.title)}</h3><p>{trn(s.english)}</p><span className="text-xs text-teal">{trn(s.level)} {tr("· 双人角色扮演")}</span></div><ChevronRight className="ml-auto" /></Button>; })}</div><div className="tip-panel mt-6"><Sparkles size={19} /><div><b>{tr("在角色里，发现自信的自己")}</b><p>{tr("试着听懂对方，再用自己的话回答。")}</p></div></div></>}
-            {tab === '学习' && advanced === 'results' && <LearningResults key={user?.id ?? 'guest'} userId={user?.id} records={records} onExit={() => setAdvanced(null)} onLogin={() => { setAuthMode('in'); setSheet('auth'); }} />}{tab === '学习' && advanced === 'checkin' && <CheckinCalendar onExit={() => setAdvanced(null)} />}{tab === '学习' && advanced === 'pron' && <PronLab speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'daily' && <DailyExchange key={dailyId ?? 'list'} initialId={dailyId} speak={speak} onExit={() => { setAdvanced(null); setDailyId(undefined); }} onRecord={addRecord} />}{tab === '学习' && advanced && LIB_ENTRIES.some(e => e.kind === advanced) && <Library key={advanced} kind={advanced as LibKind} speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'vocab' && <VocabReview speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'chat' && <FreeChat speak={speak} lang={lang} onExit={() => setAdvanced(null)} />}{tab === '学习' && advanced === 'mistakes' && <MistakeBook speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'gym' && <SpeakingGym speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'stress' && <StressDrill speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'shadow' && <ShadowDrill speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'immerse' && <ImmersionDrill speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'chunks' && <ChunkDrill speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'course' && <CourseHub speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} isMember={isMember} onNeedSub={() => needLogin('sub')} />}{tab === '学习' && advanced === 'placement' && <PlacementTest speak={speak} onExit={() => setAdvanced(null)} onStart={c => { setStoryLevel(c); setAdvanced('stories'); }} />}{tab === '学习' && advanced === 'stories' && <StoryReader key={storyLevel} initialLevel={storyLevel} speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'listen' && <AdvancedHub focus="listen" speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced?.startsWith('adv-') && <AdvancedHub key={advanced} start={advanced.slice(4) as AdvModule} speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && !advanced && !kids && <>
+            {tab === '学习' && advanced === 'results' && <LearningResults key={user?.id ?? 'guest'} userId={user?.id} records={records} onExit={() => setAdvanced(null)} onLogin={() => { setAuthMode('in'); setSheet('auth'); }} />}{tab === '学习' && advanced === 'checkin' && <CheckinCalendar onExit={() => setAdvanced(null)} />}{tab === '学习' && advanced === 'pron' && <PronLab speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'daily' && <DailyExchange key={dailyId ?? 'list'} initialId={dailyId} speak={speak} onExit={() => { setAdvanced(null); setDailyId(undefined); }} onRecord={addRecord} />}{tab === '学习' && advanced && LIB_ENTRIES.some(e => e.kind === advanced) && <Library key={advanced} kind={advanced as LibKind} speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'vocab' && <VocabReview speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'b2-core' && <B2CoreHub speak={speak} onRecord={addRecord} onExit={() => setAdvanced(null)} />}{tab === '学习' && advanced === 'chat' && <FreeChat speak={speak} lang={lang} onExit={() => setAdvanced(null)} />}{tab === '学习' && advanced === 'mistakes' && <MistakeBook speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'gym' && <SpeakingGym speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'stress' && <StressDrill speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'shadow' && <ShadowDrill speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'immerse' && <ImmersionDrill speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'chunks' && <ChunkDrill speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'course' && <CourseHub speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} isMember={isMember} onNeedSub={() => needLogin('sub')} />}{tab === '学习' && advanced === 'placement' && <PlacementTest speak={speak} onExit={() => setAdvanced(null)} onStart={c => { setStoryLevel(c); setAdvanced('stories'); }} />}{tab === '学习' && advanced === 'stories' && <StoryReader key={storyLevel} initialLevel={storyLevel} speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced === 'listen' && <AdvancedHub focus="listen" speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && advanced?.startsWith('adv-') && <AdvancedHub key={advanced} start={advanced.slice(4) as AdvModule} speak={speak} onExit={() => setAdvanced(null)} onRecord={addRecord} />}{tab === '学习' && !advanced && !kids && <>
               <section
                 className="mb-4 p-3.5 rounded-2xl border border-teal/30 bg-teal/5 flex items-center justify-between cursor-pointer transition-all hover:bg-teal/10"
                 onClick={() => setAdvanced('listen')}

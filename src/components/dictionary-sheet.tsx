@@ -7,7 +7,7 @@ import { tr } from '@/lib/tr';
 
 interface DictionarySheetProps {
   word: string | null;
-  contextSentence?: string;
+  contextSentence?: string | undefined;
   open: boolean;
   onClose: () => void;
 }

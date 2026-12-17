@@ -1,0 +1,14 @@
+[
+  {
+    "fp": "428c1ed2ce8d31ba",
+    "lh": "",
+    "reason": "人工核实：public/audio/index.json 的英文语料 key 中含单词 key/keys，冒号后是 16 位音频文件哈希，不是 API key；gitleaks 对单行 JSON 误报。",
+    "added": "2026-12-17"
+  },
+  {
+    "fp": "ce29be905a191ea7",
+    "lh": "",
+    "reason": "人工核实：public/audio/index.json 的英文语料 key 中含 linkedin 单词，冒号后是 16 位音频文件哈希，不是 LinkedIn client secret；gitleaks 对单行 JSON 误报。",
+    "added": "2026-12-17"
+  }
+]
